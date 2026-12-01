@@ -179,11 +179,51 @@
       document.getElementById('baseUrl').value = preset;
     }
 
+    function ordenarCamposProducto(item) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return item;
+      }
+
+      if (!('nombre' in item) && !('categoria' in item) && !('precio' in item)) {
+        return item;
+      }
+
+      const ordenado = {};
+      if ('id' in item) ordenado.id = item.id;
+      if ('nombre' in item) ordenado.nombre = item.nombre;
+      if ('categoria' in item) ordenado.categoria = item.categoria;
+      if ('precio' in item) ordenado.precio = item.precio;
+
+      for (const [clave, valor] of Object.entries(item)) {
+        if (!(clave in ordenado)) {
+          ordenado[clave] = valor;
+        }
+      }
+
+      return ordenado;
+    }
+
+    function normalizarRespuestaVisual(data) {
+      if (!data || typeof data !== 'object') return data;
+      if (Array.isArray(data)) return data.map(ordenarCamposProducto);
+
+      const copia = { ...data };
+      if (Array.isArray(copia.data)) {
+        copia.data = copia.data.map(ordenarCamposProducto);
+      } else if (copia.data && typeof copia.data === 'object') {
+        copia.data = ordenarCamposProducto(copia.data);
+      }
+      return copia;
+    }
+
     // muestra el resultado formateado en pantalla
     function mostrar(status, data) {
+      const salida = typeof data === 'string'
+        ? data
+        : JSON.stringify(normalizarRespuestaVisual(data), null, 2);
+
       document.getElementById('output').textContent =
-        `Status: ${status}\n\n` +
-        (typeof data === 'string' ? data : JSON.stringify(data, null, 2));
+        `Status: ${status}\n\n` + salida;
     }
 
     // lee json si es posible; si no, devuelve texto plano sin lanzar error
