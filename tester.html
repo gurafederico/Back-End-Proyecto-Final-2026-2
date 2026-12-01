@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Tester API Productos</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 720px;
+      margin: 30px auto;
+      padding: 0 16px;
+    }
+
+    section {
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+
+    input,
+    button {
+      padding: 6px 10px;
+      margin: 4px 0;
+    }
+
+    input {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    pre {
+      background: #1e1e1e;
+      color: #dcdcdc;
+      padding: 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+
+<body>
+  <h2>Probador API CRUD + JWT, con entorno HTML y sin usar Postman</h2>
+  <p><small>Recordar iniciar <code>npm run dev</code> antes de probar.</small></p>
+
+  <!-- login para obtener token -->
+  <section>
+    <h3>1. Login</h3>
+    <input id="email" type="email" value="admin@gmail.com" placeholder="email" />
+    <input id="password" type="password" value="123456" placeholder="password" />
+    <button onclick="login()">Iniciar sesion</button>
+    <div><small>Token actual: <span id="tokenPreview">(ninguno)</span></small></div>
+  </section>
+
+  <!-- crear producto -->
+  <section>
+    <h3>2. Crear producto (POST)</h3>
+    <input id="nombre" type="text" placeholder="nombre (ej: Casco Riddell)" />
+    <input id="categoria" type="text" placeholder="categoria (ej: cascos)" />
+    <input id="precio" type="number" placeholder="precio (ej: 250)" />
+    <button onclick="crearProducto()">Crear</button>
+  </section>
+
+  <!-- listar y borrar -->
+  <section>
+    <h3>3. Listar o borrar producto</h3>
+    <div class="row">
+      <button onclick="listarProductos()">Listar todos (GET)</button>
+      <input id="filtroCategoria" type="text" placeholder="filtrar por categoria (opcional)"
+        style="width: auto; flex: 1;" />
+      <button onclick="listarProductos(true)">Filtrar</button>
+    </div>
+    <hr />
+    <div class="row">
+      <input id="idProducto" type="text" placeholder="id del documento en firestore" style="width: auto; flex: 1;" />
+      <button onclick="buscarPorId()">Buscar ID (GET)</button>
+      <button onclick="borrarProducto()">Borrar ID (DELETE)</button>
+    </div>
+  </section>
+
+  <!-- editar producto -->
+  <section>
+    <h3>4. Editar producto por ID (PUT)</h3>
+    <small>Usa el ID cargado en la seccion 3. Completa solo los campos a modificar:</small>
+    <input id="editNombre" type="text" placeholder="nuevo nombre (opcional)" />
+    <input id="editCategoria" type="text" placeholder="nueva categoria (opcional)" />
+    <input id="editPrecio" type="number" placeholder="nuevo precio (opcional)" />
+    <button onclick="editarProducto()">Actualizar ID (PUT)</button>
+  </section>
+
+  <!-- salida de respuesta -->
+  <section>
+    <h3>Respuesta del servidor</h3>
+    <pre id="output">Esperando accion...</pre>
+  </section>
+
+  <script>
+    const BASE_URL = 'http://localhost:3000/api';
+    let token = '';
+
+    // muestra el resultado formateado en pantalla
+    function mostrar(status, data) {
+      document.getElementById('output').textContent =
+        `Status: ${status}\n\n` + JSON.stringify(data, null, 2);
+    }
+
+    async function login() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+
+      const res = await fetch(`${BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+
+      const data = await res.json();
+      if (data.token) {
+        token = data.token;
+        document.getElementById('tokenPreview').textContent = token.slice(0, 28) + '...';
+      }
+      mostrar(res.status, data);
+    }
+
+    async function crearProducto() {
+      const body = {
+        nombre: document.getElementById('nombre').value,
+        categoria: document.getElementById('categoria').value,
+        precio: Number(document.getElementById('precio').value)
+      };
+
+      const res = await fetch(`${BASE_URL}/products/create`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      // si devuelve un id, lo autocompleta en el campo de id para probar rapido
+      if (data?.data?.id) {
+        document.getElementById('idProducto').value = data.data.id;
+      }
+      mostrar(res.status, data);
+    }
+
+    async function listarProductos(usarFiltro = false) {
+      const cat = document.getElementById('filtroCategoria').value.trim();
+      const url = usarFiltro && cat
+        ? `${BASE_URL}/products?category=${encodeURIComponent(cat)}`
+        : `${BASE_URL}/products`;
+
+      const res = await fetch(url);
+      const data = await res.json();
+      mostrar(res.status, data);
+    }
+
+    async function buscarPorId() {
+      const id = document.getElementById('idProducto').value.trim();
+      const res = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`);
+      const data = await res.json();
+      mostrar(res.status, data);
+    }
+
+    async function editarProducto() {
+      const id = document.getElementById('idProducto').value.trim();
+      const nombre = document.getElementById('editNombre').value.trim();
+      const categoria = document.getElementById('editCategoria').value.trim();
+      const precioVal = document.getElementById('editPrecio').value.trim();
+
+      // arma el objeto solo con los campos que tienen valor
+      const body = {};
+      if (nombre) body.nombre = nombre;
+      if (categoria) body.categoria = categoria;
+      if (precioVal !== '') body.precio = Number(precioVal);
+
+      const res = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      mostrar(res.status, data);
+    }
+
+    async function borrarProducto() {
+      const id = document.getElementById('idProducto').value.trim();
+      const res = await fetch(`${BASE_URL}/products/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await res.json();
+      mostrar(res.status, data);
+    }
+  </script>
+</body>
+
+</html>
